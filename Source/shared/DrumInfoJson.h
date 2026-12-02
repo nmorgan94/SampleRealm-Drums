@@ -9,7 +9,7 @@
 //==============================================================================
 /** What the web editor needs beside the shared ui info: how each value reads, in the host's order, the envelopes
     and the loop's patterns.
-    As DrumInfo in webui/src/backend.ts. */
+    As DrumInfo in ui/src/backend.ts. */
 inline std::string drumInfoJson()
 {
     using JsonText::number, JsonText::quoted;

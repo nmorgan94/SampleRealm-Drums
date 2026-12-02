@@ -83,8 +83,14 @@ Shared by all three instruments:
   - **macOS**: Xcode or its Command Line Tools (the `xcode` preset needs the full Xcode app)
   - **Windows**: Visual Studio 2022 or later with the "Desktop development with C++" workload
 - Git
+- Node 24+, which builds the editor into the plugin
+- **Windows**: Microsoft's WebView2 package, installed once per machine from Windows PowerShell:
+  ```powershell
+  Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2
+  Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.3485.44 -Source nugetRepository
+  ```
 
-On the first configure, CMake downloads JUCE, SampleRealm-Modules, pluginval and Catch2 automatically via CPM, into `.cpm-cache/`. The wasm build keeps its patched JUCE there too, beside the clean one.
+On the first configure, CMake downloads JUCE, SampleRealm-Modules, pluginval and Catch2 automatically via CPM, into `.cpm-cache/`. Every build also builds `ui/` into the plugin (`npm ci` the first time). The wasm build keeps its patched JUCE there too, beside the clean one.
 
 ## Commands
 
@@ -95,7 +101,6 @@ On the first configure, CMake downloads JUCE, SampleRealm-Modules, pluginval and
 | Run the unit tests | `cmake --workflow --preset unit` |
 | Run the unit tests and pluginval | `cmake --workflow --preset test` |
 | Run all tests against a Release build | `cmake --workflow --preset test-release` |
-| Build the plugin with the WebView editor (Release) | `cmake --workflow --preset webview` |
 | Launch the Standalone app (Debug) | `cmake --build --preset run` |
 | Install the plugin for your DAW: **macOS** | Automatic on every build |
 | Install the plugin for your DAW: **Windows** | `cmake --build --preset install-windows`, from an administrator prompt |
@@ -106,18 +111,17 @@ On the first configure, CMake downloads JUCE, SampleRealm-Modules, pluginval and
 
 ## Manual
 
-`Assets/Manual.md` is what **... → Manual** shows, in the native editor, the WebView editor and the
-demo. Only this much Markdown is read:
+`Assets/Manual.md` is what **... → Manual** shows, in the plugin and the demo. Only this much Markdown is read:
 
 - `# ` heading, `## ` subheading, `- ` bullet
 - Any other line is text, joined to the paragraph or bullet above until a blank line
 - No inline formatting, links or images
 
-SampleRealm-Modules' `editor/Manual.cpp` and `web/editor/manual.ts` parse it.
+SampleRealm-Modules' `web/editor/manual.ts` parses it.
 
 ## Presets
 
-Factory presets are `.srdrum` files in `Assets/Presets/`. They're embedded into the plugin at build time along with everything else in `Assets/`.
+Factory presets are `.srdrum` files in `Assets/Presets/`. They're embedded into the plugin at build time. The fonts and the manual in `Assets/` are imported by `ui/src/`.
 
 Each preset has a `type` attribute naming its instrument (`Kick`, `Snare` or `Cymbal`), and is only listed while that instrument is showing.
 
@@ -173,33 +177,28 @@ The AU test validates the installed component in `~/Library/Audio/Plug-Ins/Compo
 Catch2 tests in `Tests/` drive the processor directly: bus layouts, state save and restore, and finite output across block sizes and settings (see [Commands](#commands) to run them). Add a `.cpp` file to `Tests/` and reconfigure to pick it up.
 
 - `ParameterSnapshotTests.cpp` pins every parameter's id, range, default and text, which saved sessions rely on. Change it only on purpose.
-- `GoldenTests.cpp` checks rendered hits against `Tests/fixtures/golden.json`, which `webui/test/engine.test.ts` also checks against the wasm engine. After a deliberate change to the sound, re-record it with `build-debug/Drums_Tests "[.write-golden]"`.
+- `GoldenTests.cpp` checks rendered hits against `Tests/fixtures/golden.json`, which `ui/test/engine.test.ts` also checks against the wasm engine. After a deliberate change to the sound, re-record it with `build-debug/Drums_Tests "[.write-golden]"`.
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the Release plugin on macOS and Windows and runs the unit tests and pluginval. It runs on every push to `main`, or by hand: **Actions → CI → Run workflow**, or `gh workflow run ci.yml`.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the Release plugin on macOS and Windows and runs the unit tests and pluginval, which opens the editor. It runs on every push to `main`, or by hand: **Actions → CI → Run workflow**, or `gh workflow run ci.yml`.
 
 Each run lists the plugins under **Artifacts** for 30 days: `Drums-macOS.tar.gz` (VST3 and AU) and `Drums-Windows.tar.gz` (VST3). They are unsigned.
 
-## Web Demo and WebView Editor
+## Editor and Web Demo
 
-Needs Emscripten (`brew install emscripten`) and Node 24+.
+The plugin's editor is `ui/src/Editor.tsx`: React, shown by the plugin in a WebView and by the web demo. Serve the demo to work on it; a plugin build embeds it. The demo needs Emscripten (`brew install emscripten`).
 
 | Task | Command |
 |---|---|
 | Build and test the demo (engine and UI tests) | `cd wasm && cmake --workflow --preset wasm` |
-| Serve the demo with live reload at http://localhost:8099 | `cd webui && npm run serve` |
-| Typecheck and test the UI on their own | `cd webui && npm run typecheck && npm test` |
-| Build the plugin with the WebView editor | `cmake --workflow --preset webview` |
+| Serve the demo with live reload at http://localhost:8099 | `cd ui && npm run serve` |
+| Typecheck and test the UI on their own | `cd ui && npm run typecheck && npm test` |
 
+- SampleRealm-Modules is pinned in `ui/package.json`, for the C++ side too. Run `npm install` in `ui/` after changing it.
+- **... → Low power UI** stills the editor's decoration and halves how often its displays redraw. It is kept per machine, not per preset.
 - The demo builds to `wasm/build-wasm/SampleRealm-Drums-<version>/`, named from `COMPANY_NAME`, `project()` and `VERSION` in `CMakeLists.txt`. Upload that folder; the site embeds its `index.html` in an iframe. [`wasm.yml`](.github/workflows/wasm.yml) builds the same folder on GitHub as an artifact of that name, on every push to `main` or by hand.
 - The demo plays from the on-screen keyboard, the computer keyboard (A to ' from C1) or a MIDI keyboard, and the Hit pad. Its user presets stay in the browser.
-- The `webview` build installs over the native one; run the `release` workflow to switch back.
-- **Windows**: the `webview` build needs Microsoft's WebView2 package, installed once per machine from Windows PowerShell:
-  ```powershell
-  Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2
-  Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.3485.44 -Source nugetRepository
-  ```
 - The wasm build patches JUCE (`cmake/patches/juce-wasm.patch` in SampleRealm-Modules) until JUCE fixes its wasm support.
 
 ## Plugin Locations

@@ -1,0 +1,15 @@
+@import 'tailwindcss' source('..');
+@source not '../plugin';
+@source '../../node_modules/@samplerealm/modules/web';
+@import '../styles.css';
+
+/* The page's own controls, under the editor, keep their colours whatever the editor's are */
+.demo-own {
+  --color-background: #0d0f13;
+  --color-panel: #161a21;
+  --color-widget: #1f242d;
+  --color-line: #2a303b;
+  --color-fg: #e6e9ef;
+  --color-dim: #7d8595;
+  --color-accent: #ff6a2b;
+}

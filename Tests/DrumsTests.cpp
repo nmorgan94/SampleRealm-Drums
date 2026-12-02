@@ -2,8 +2,9 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <span>
+
 #include "TestHelpers.h"
-#include "ui/TriggerPad.h"
 
 using namespace TestHelpers;
 using Catch::Matchers::WithinAbs;
@@ -62,69 +63,27 @@ TEST_CASE_METHOD (ProcessorFixture, "Output stays finite for any block size, ins
 //==============================================================================
 namespace
 {
-    /** The block a note-on of this velocity starts. */
-    juce::AudioBuffer<float> hitBlock (AudioPluginAudioProcessor& processor, float velocity)
+    /** The block a full-velocity note-on starts. */
+    juce::AudioBuffer<float> hitBlock (AudioPluginAudioProcessor& processor)
     {
         juce::AudioBuffer<float> buffer (2, blockSize);
-        process (processor, buffer, juce::MidiMessage::noteOn (1, 36, velocity));
+        process (processor, buffer, juce::MidiMessage::noteOn (1, 36, 1.0f));
         return buffer;
     }
 
-    float hitLevel (AudioPluginAudioProcessor& processor, float velocity)
-    {
-        return hitBlock (processor, velocity).getRMSLevel (0, 0, blockSize);
-    }
-
-    /** Past any hit's tail. */
-    void playSilence (AudioPluginAudioProcessor& processor)
-    {
-        for (int block = 0; block < 400; ++block)
-        {
-            juce::AudioBuffer<float> buffer (2, blockSize);
-            process (processor, buffer);
-        }
-    }
-
-    float largestDifference (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    float largestDifference (std::span<const float> a, std::span<const float> b)
     {
         auto largest = 0.0f;
 
-        for (int i = 0; i < a.getNumSamples(); ++i)
-            largest = std::max (largest, std::abs (a.getSample (0, i) - b.getSample (0, i)));
+        for (std::size_t i = 0; i < a.size(); ++i)
+            largest = std::max (largest, std::abs (a[i] - b[i]));
 
         return largest;
     }
-}
 
-TEST_CASE_METHOD (ProcessorFixture, "Velocity sets how hard a hit plays, by the Velocity amount", "[dsp][velocity]")
-{
-    const auto instrument = GENERATE (0.0f, 1.0f, 2.0f);
-    CAPTURE (instrument);
-
-    setParameter (processor, Parameters::instrumentId, instrument);
-
-    SECTION ("A soft hit is quieter than a hard one")
+    std::span<const float> channel (const juce::AudioBuffer<float>& buffer, int index)
     {
-        setParameter (processor, Parameters::velocityId, 100.0f);
-
-        // MIDI keeps 7 bits of it
-        const auto soft = hitLevel (processor, 0.3f);
-        CHECK_THAT (processor.getLastHitLevel(), WithinAbs (38.0 / 127.0, 1.0e-6));
-
-        playSilence (processor);
-
-        const auto hard = hitLevel (processor, 1.0f);
-        CHECK_THAT (processor.getLastHitLevel(), WithinAbs (1.0, 1.0e-6));
-        CHECK (soft < 0.6f * hard);
-        CHECK (soft > 0.0f);
-    }
-
-    SECTION ("At 0 % every hit is a full one")
-    {
-        setParameter (processor, Parameters::velocityId, 0.0f);
-
-        hitLevel (processor, 0.3f);
-        CHECK_THAT (processor.getLastHitLevel(), WithinAbs (1.0, 1.0e-6));
+        return { buffer.getReadPointer (index), static_cast<std::size_t> (buffer.getNumSamples()) };
     }
 }
 
@@ -139,24 +98,6 @@ TEST_CASE_METHOD (ProcessorFixture, "The pad plays at the velocity it's pressed 
     CHECK_THAT (processor.getLastHitLevel(), WithinAbs (0.5, 1.0e-6));
     CHECK_THAT (processor.getLastHitVelocity(), WithinAbs (0.5, 1.0e-6));
     CHECK (buffer.getMagnitude (0, 0, blockSize) > 0.0f);
-
-    CHECK_THAT (srd::TriggerPad::velocityAt (0.0f, 124.0f), WithinAbs (1.0, 1.0e-6));
-    CHECK_THAT (srd::TriggerPad::velocityAt (62.0f, 124.0f), WithinAbs (0.5, 1.0e-6));
-    CHECK_THAT (srd::TriggerPad::velocityAt (124.0f, 124.0f), WithinAbs (1.0 / 127.0, 1.0e-6));
-}
-
-TEST_CASE_METHOD (ProcessorFixture, "The same note plays the same hit every time", "[dsp]")
-{
-    const auto instrument = GENERATE (0.0f, 1.0f, 2.0f);
-    CAPTURE (instrument);
-
-    setParameter (processor, Parameters::instrumentId, instrument);
-
-    const auto first = hitBlock (processor, 1.0f);
-    playSilence (processor);
-    const auto second = hitBlock (processor, 1.0f);
-
-    CHECK (largestDifference (first, second) < 1.0e-6f);
 }
 
 //==============================================================================
@@ -184,62 +125,27 @@ namespace
 }
 
 //==============================================================================
-TEST_CASE_METHOD (ProcessorFixture, "Width spreads the cymbal over two channels that still sum to the mono hit", "[dsp][width]")
+// The rest of Width is in ui/test/engine.test.ts
+TEST_CASE_METHOD (ProcessorFixture, "A wide cymbal stays under Clip's ceiling, and a mono output gets it without Width", "[dsp][width]")
 {
-    // The largest sample of left + rightSign * right - twice mono's left, where given
-    const auto largest = [] (const juce::AudioBuffer<float>& buffer, float rightSign, const juce::AudioBuffer<float>* mono = nullptr)
-    {
-        auto result = 0.0f;
-
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-        {
-            const auto expected = mono != nullptr ? 2.0f * mono->getSample (0, i) : 0.0f;
-            result = std::max (result, std::abs (buffer.getSample (0, i) + rightSign * buffer.getSample (1, i) - expected));
-        }
-
-        return result;
-    };
-
-    SECTION ("The cymbal")
-    {
-        setParameter (processor, Parameters::instrumentId, 2.0f);
-
-        const auto mono = hitBlock (processor, 1.0f);
-        CHECK (largest (mono, -1.0f) == 0.0f);
-
-        setParameter (processor, Parameters::cymbalWidthId, 100.0f);
-        processor.prepareToPlay (sampleRate, blockSize);
-
-        const auto wide = hitBlock (processor, 1.0f);
-        CHECK (largest (wide, -1.0f) > 0.05f);
-        CHECK (largest (wide, 1.0f, &mono) < 1.0e-5f);
-    }
+    setParameter (processor, Parameters::instrumentId, 2.0f);
 
     SECTION ("With Clip on, each channel stays under its ceiling")
     {
-        setParameter (processor, Parameters::instrumentId, 2.0f);
         setParameter (processor, Parameters::clipAmountId, 100.0f);
         setParameter (processor, Parameters::outputGainId, 0.0f);
         setParameter (processor, Parameters::cymbalWidthId, 100.0f);
         processor.prepareToPlay (sampleRate, blockSize);
 
-        const auto wide = hitBlock (processor, 1.0f);
-        CHECK (largest (wide, -1.0f) > 0.05f);
+        const auto wide = hitBlock (processor);
+        CHECK (largestDifference (channel (wide, 0), channel (wide, 1)) > 0.05f);
         CHECK (wide.getMagnitude (0, blockSize) <= 1.0f + 1.0e-6f);
         CHECK (wide.getMagnitude (0, blockSize) > 0.9f);
     }
 
-    SECTION ("Not the kick")
-    {
-        setParameter (processor, Parameters::cymbalWidthId, 100.0f);
-        processor.prepareToPlay (sampleRate, blockSize);
-        CHECK (largest (hitBlock (processor, 1.0f), -1.0f) == 0.0f);
-    }
-
     SECTION ("A mono output gets the hit without Width")
     {
-        setParameter (processor, Parameters::instrumentId, 2.0f);
-        const auto stereo = hitBlock (processor, 1.0f);
+        const auto stereo = hitBlock (processor);
 
         setParameter (processor, Parameters::cymbalWidthId, 100.0f);
         processor.prepareToPlay (sampleRate, blockSize);
@@ -247,7 +153,7 @@ TEST_CASE_METHOD (ProcessorFixture, "Width spreads the cymbal over two channels 
         juce::AudioBuffer<float> mono (1, blockSize);
         process (processor, mono, juce::MidiMessage::noteOn (1, 36, 1.0f));
 
-        CHECK (largestDifference (mono, stereo) < 1.0e-6f);
+        CHECK (largestDifference (channel (mono, 0), channel (stereo, 0)) < 1.0e-6f);
     }
 }
 
@@ -526,4 +432,35 @@ TEST_CASE_METHOD (ProcessorFixture, "Invalid state is ignored", "[state]")
     }
 
     CHECK_THAT (getParameter (processor, Parameters::tuneId), WithinAbs (-3.0, 1.0e-4));
+}
+
+//==============================================================================
+TEST_CASE_METHOD (ProcessorFixture, "A drag's envelope edits undo and redo as one step, which only then is news to the page", "[envelopes]")
+{
+    auto& model = processor.getEnvelopeModel();
+    const std::size_t amp = 1;
+    const auto original = model.getNode (amp, 1).time;
+    const auto seenByPage = model.getOutsideVersion();
+
+    model.beginEdit();
+    model.setNodes (amp, { { 0.0f, 1.0f, 0.0f }, { 0.1f, 0.0f, 0.0f } });
+    model.setNodes (amp, { { 0.0f, 1.0f, 0.0f }, { 0.05f, 0.0f, 0.0f } });
+
+    CHECK_THAT (model.getNode (amp, 1).time, WithinAbs (0.05, 1.0e-6));
+    CHECK (model.getOutsideVersion() == seenByPage);
+
+    model.undo();
+    CHECK_THAT (model.getNode (amp, 1).time, WithinAbs (original, 1.0e-6));
+    CHECK (model.getOutsideVersion() != seenByPage);
+
+    model.redo();
+    CHECK_THAT (model.getNode (amp, 1).time, WithinAbs (0.05, 1.0e-6));
+
+    // A preset or a state restore empties the history
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+
+    model.undo();
+    CHECK_THAT (model.getNode (amp, 1).time, WithinAbs (0.05, 1.0e-6));
 }

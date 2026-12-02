@@ -26,11 +26,6 @@ namespace srd
             return scale == Scale::logarithmic ? std::log2 (displayValue) : displayValue;
         }
 
-        float toDisplay (float domainValue) const noexcept
-        {
-            return scale == Scale::logarithmic ? std::exp2 (domainValue) : domainValue;
-        }
-
         float clampValue (float displayValue) const noexcept
         {
             return std::clamp (displayValue, minValue, maxValue);

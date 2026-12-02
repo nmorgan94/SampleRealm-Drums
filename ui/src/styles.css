@@ -1,0 +1,78 @@
+/* Near-black and warm, with one colour that belongs to the instrument. --color-background is also .background in
+   Source/webview/DrumsWebView.cpp */
+@theme static {
+  --color-background: #0b0908;
+  --color-fg: #efe9df;
+  --color-dim: rgb(239 233 223 / 0.5);
+  --color-faint: rgb(239 233 223 / 0.32);
+  --color-panel: rgb(239 233 223 / 0.028);
+  --color-widget: rgb(239 233 223 / 0.05);
+  --color-line: rgb(239 233 223 / 0.11);
+  --color-grid: rgb(239 233 223 / 0.05);
+  --color-clip: #ff3d4a;
+
+  /* The kick's, until the editor names its instrument */
+  --color-accent: #ff8b3d;
+  --color-pale: #ffd9a8;
+  --color-thumb: var(--color-accent);
+
+  /* For the shared header and overlays */
+  --color-header: transparent;
+  --color-title: var(--color-fg);
+  --color-menu: #16120f;
+  --color-menu-highlight: rgb(239 233 223 / 0.1);
+  --color-menu-outline: rgb(239 233 223 / 0.18);
+  --radius-menu: 8px;
+  --color-overlay-dim: color-mix(in oklab, var(--color-background) 80%, transparent);
+  --color-overlay-panel: #16120f;
+  --color-overlay-outline: var(--color-line);
+  --color-input: #16120f;
+  --color-input-outline: var(--color-line);
+  --color-input-focus: var(--color-accent);
+  --color-input-highlight: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  --color-scrollbar: rgb(239 233 223 / 0.3);
+  --color-meter-background: rgb(239 233 223 / 0.06);
+
+  --font-display: Orbitron, var(--font-sans);
+}
+
+@font-face {
+  font-family: Orbitron;
+  font-weight: 400;
+  src: url('../../Assets/Orbitron-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: Orbitron;
+  font-weight: 700;
+  src: url('../../Assets/Orbitron-Bold.ttf') format('truetype');
+}
+
+/* The editor's background: a warm light, still, so drawn once */
+.editor-backdrop {
+  background-image: radial-gradient(1200px 700px at 30% 40%, #17120e 0%, #0b0908 55%, #070606 100%);
+}
+
+/* By the instrument parameter's value */
+[data-instrument='1'] {
+  --color-accent: #ff6f9c;
+  --color-pale: #ffd0e0;
+}
+
+[data-instrument='2'] {
+  --color-accent: #7fdcff;
+  --color-pale: #d4f4ff;
+}
+
+/* Given again here, as the theme's own are fixed to the kick's accent */
+[data-instrument] {
+  --color-thumb: var(--color-accent);
+  --color-input-focus: var(--color-accent);
+  --color-input-highlight: color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+body {
+  font-family: var(--font-display);
+  color: var(--color-fg);
+  letter-spacing: 0.02em;
+}

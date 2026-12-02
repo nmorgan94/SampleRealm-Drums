@@ -1,12 +1,8 @@
 #include "PluginProcessor.h"
-#include "PluginEditor.h"
 #include "shared/DrumSettings.h"
+#include "webview/DrumsWebView.h"
 #include <BinaryData.h>
 #include <samplerealm/Transport.h>
-
-#if PLUGIN_WEBVIEW_EDITOR
- #include "webview/DrumsWebView.h"
-#endif
 
 //==============================================================================
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
@@ -75,7 +71,7 @@ PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
     // Presets are typed by instrument, and Init keeps the instrument you're on
     config.typeParameterId = Parameters::instrumentId.getParamID();
 
-    // Factory presets are embedded from Assets/Presets alongside the fonts
+    // Factory presets are embedded from Assets/Presets
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
     {
         const auto* resource = BinaryData::namedResourceList[i];
@@ -230,11 +226,7 @@ bool AudioPluginAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-   #if PLUGIN_WEBVIEW_EDITOR
     return createDrumsWebViewEditor (*this);
-   #else
-    return new AudioPluginAudioProcessorEditor (*this);
-   #endif
 }
 
 //==============================================================================

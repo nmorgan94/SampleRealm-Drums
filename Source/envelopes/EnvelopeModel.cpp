@@ -40,27 +40,6 @@ namespace srd
     }
 
     //==============================================================================
-    float EnvelopeModel::toDomain (std::size_t env, float displayValue) const noexcept
-    {
-        return getSpec (env).toDomain (displayValue);
-    }
-
-    float EnvelopeModel::toDisplay (std::size_t env, float domainValue) const noexcept
-    {
-        return getSpec (env).toDisplay (domainValue);
-    }
-
-    float EnvelopeModel::clampValue (std::size_t env, float displayValue) const noexcept
-    {
-        return getSpec (env).clampValue (displayValue);
-    }
-
-    EnvelopeNode EnvelopeModel::clampNode (std::size_t env, EnvelopeNode n, float minTime, float maxTime) const noexcept
-    {
-        return getSpec (env).clampNode (n, minTime, maxTime);
-    }
-
-    //==============================================================================
     juce::ValueTree EnvelopeModel::createDefaultEnv (std::size_t env) const
     {
         juce::ValueTree tree (envType, { { idProp, getSpec (env).id } });
@@ -92,31 +71,27 @@ namespace srd
 
     void EnvelopeModel::reload()
     {
+        auto state = apvts.state;
+        auto envelopes = state.getChildWithName (envelopesType);
+
+        if (! envelopes.isValid())
         {
-            const juce::ScopedValueSetter<bool> svs (ignoreTreeChanges, true);
+            envelopes = juce::ValueTree (envelopesType);
+            state.appendChild (envelopes, nullptr);
+        }
 
-            auto state = apvts.state;
-            auto envelopes = state.getChildWithName (envelopesType);
+        for (std::size_t env = 0; env < getNumEnvelopes(); ++env)
+        {
+            auto tree = envelopes.getChildWithProperty (idProp, getSpec (env).id);
 
-            if (! envelopes.isValid())
+            if (tree.isValid() && ! sanitiseEnv (tree, env))
             {
-                envelopes = juce::ValueTree (envelopesType);
-                state.appendChild (envelopes, nullptr);
+                envelopes.removeChild (tree, nullptr);
+                tree = {};
             }
 
-            for (std::size_t env = 0; env < getNumEnvelopes(); ++env)
-            {
-                auto tree = envelopes.getChildWithProperty (idProp, getSpec (env).id);
-
-                if (tree.isValid() && ! sanitiseEnv (tree, env))
-                {
-                    envelopes.removeChild (tree, nullptr);
-                    tree = {};
-                }
-
-                if (! tree.isValid())
-                    envelopes.appendChild (createDefaultEnv (env), nullptr);
-            }
+            if (! tree.isValid())
+                envelopes.appendChild (createDefaultEnv (env), nullptr);
         }
 
         undoManager.clearUndoHistory();
@@ -130,14 +105,19 @@ namespace srd
         return apvts.state.getChildWithName (envelopesType).getChildWithProperty (idProp, getSpec (env).id);
     }
 
-    EnvelopeData EnvelopeModel::getData (std::size_t env) const
+    std::vector<EnvelopeNode> EnvelopeModel::getNodes (std::size_t env) const
     {
         std::vector<EnvelopeNode> nodes;
 
         for (const auto& child : getEnvTree (env))
             nodes.push_back (readNode (child));
 
-        return getSpec (env).toData (nodes);
+        return nodes;
+    }
+
+    EnvelopeData EnvelopeModel::getData (std::size_t env) const
+    {
+        return getSpec (env).toData (getNodes (env));
     }
 
     void EnvelopeModel::publish()
@@ -186,124 +166,72 @@ namespace srd
         return readNode (getEnvTree (env).getChild (index));
     }
 
-    void EnvelopeModel::setNode (std::size_t env, int index, EnvelopeNode node)
+    // A whole envelope replaced. Those of one undo step become one
+    class EnvelopeModel::ReplaceNodes final : public juce::UndoableAction
     {
-        auto tree = getEnvTree (env);
-        auto nodeTree = tree.getChild (index);
+    public:
+        ReplaceNodes (EnvelopeModel& m, std::size_t e, std::vector<EnvelopeNode> b, std::vector<EnvelopeNode> a)
+            : model (m), env (e), before (std::move (b)), after (std::move (a)) {}
 
-        if (! nodeTree.isValid())
-            return;
-
-        // The first node stays at t = 0; the others stay between their neighbours
-        const auto isFirst = index == 0;
-        const auto isLast  = index == tree.getNumChildren() - 1;
-        const auto minTime = isFirst ? 0.0f : readNode (tree.getChild (index - 1)).time + minGap;
-        const auto maxTime = isFirst ? 0.0f : isLast ? getSpec (env).maxTime : readNode (tree.getChild (index + 1)).time - minGap;
-        node = clampNode (env, node, minTime, maxTime);
-
-        // Three property changes, published once
+        bool perform() override
         {
-            const juce::ScopedValueSetter<bool> svs (ignoreTreeChanges, true);
-            nodeTree.setProperty (timeProp,  node.time,  &undoManager);
-            nodeTree.setProperty (valueProp, node.value, &undoManager);
-            nodeTree.setProperty (curveProp, node.curve, &undoManager);
+            model.replaceNodes (env, after);
+            return true;
         }
 
-        notifyEdited();
-    }
-
-    int EnvelopeModel::insertNode (std::size_t env, EnvelopeNode node)
-    {
-        auto tree = getEnvTree (env);
-        const auto numNodes = tree.getNumChildren();
-
-        if (std::cmp_greater_equal (numNodes, EnvelopeData::maxNodes))
-            return -1;
-
-        // New nodes always go between two existing ones: never before the first or after the last
-        int index = 1;
-
-        while (index < numNodes && readNode (tree.getChild (index)).time < node.time)
-            ++index;
-
-        if (index >= numNodes)
-            return -1;
-
-        const auto prevTime = readNode (tree.getChild (index - 1)).time;
-        const auto nextTime = readNode (tree.getChild (index)).time;
-
-        if (nextTime - prevTime < 2.0f * minGap)
-            return -1;
-
-        node = clampNode (env, node, prevTime + minGap, nextTime - minGap);
-        tree.addChild (makeNode (node), index, &undoManager);
-        return index;
-    }
-
-    bool EnvelopeModel::removeNode (std::size_t env, int index)
-    {
-        auto tree = getEnvTree (env);
-
-        if (index <= 0 || index >= tree.getNumChildren() - 1)
-            return false;
-
-        tree.removeChild (index, &undoManager);
-        return true;
-    }
-
-    void EnvelopeModel::setNodes (std::size_t env, std::vector<EnvelopeNode> nodes)
-    {
-        if (! getSpec (env).sanitise (nodes))
-            return;
-
-        // One publish for the whole replacement
+        bool undo() override
         {
-            const juce::ScopedValueSetter<bool> svs (ignoreTreeChanges, true);
-            auto tree = getEnvTree (env);
-            tree.removeAllChildren (nullptr);
-
-            for (const auto& n : nodes)
-                tree.appendChild (makeNode (n), nullptr);
+            model.replaceNodes (env, before);
+            return true;
         }
 
-        notifyEdited();
-    }
+        juce::UndoableAction* createCoalescedAction (juce::UndoableAction* next) override
+        {
+            if (const auto* later = dynamic_cast<ReplaceNodes*> (next); later != nullptr && later->env == env)
+                return new ReplaceNodes (model, env, before, later->after);
 
-    //==============================================================================
-    bool EnvelopeModel::isEnvelopeTree (const juce::ValueTree& tree) const
-    {
-        const auto envelopes = apvts.state.getChildWithName (envelopesType);
-        return envelopes.isValid() && (tree == envelopes || tree.isAChildOf (envelopes));
-    }
+            return nullptr;
+        }
 
-    void EnvelopeModel::notifyEdited()
+    private:
+        EnvelopeModel& model;
+        const std::size_t env;
+        const std::vector<EnvelopeNode> before, after;
+    };
+
+    void EnvelopeModel::replaceNodes (std::size_t env, const std::vector<EnvelopeNode>& nodes)
     {
+        auto tree = getEnvTree (env);
+        tree.removeAllChildren (nullptr);
+
+        for (const auto& n : nodes)
+            tree.appendChild (makeNode (n), nullptr);
+
         publish();
 
         if (onUserEdit != nullptr)
             onUserEdit();
     }
 
-    // Catches single-step edits (insert, remove) and undo/redo
-    void EnvelopeModel::handleTreeChange (const juce::ValueTree& changed)
+    void EnvelopeModel::setNodes (std::size_t env, std::vector<EnvelopeNode> nodes)
     {
-        if (! ignoreTreeChanges && isEnvelopeTree (changed))
-        {
+        if (getSpec (env).sanitise (nodes))
+            undoManager.perform (new ReplaceNodes (*this, env, getNodes (env), std::move (nodes)));
+    }
+
+    void EnvelopeModel::undo()
+    {
+        if (undoManager.undo())
             ++outsideVersion;
-            notifyEdited();
-        }
     }
 
-    void EnvelopeModel::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier&)
+    void EnvelopeModel::redo()
     {
-        if (tree.hasType (nodeType))
-            handleTreeChange (tree);
+        if (undoManager.redo())
+            ++outsideVersion;
     }
 
-    void EnvelopeModel::valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree&)        { handleTreeChange (parent); }
-    void EnvelopeModel::valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree&, int) { handleTreeChange (parent); }
-    void EnvelopeModel::valueTreeChildOrderChanged (juce::ValueTree& parent, int, int)         { handleTreeChange (parent); }
-
+    //==============================================================================
     void EnvelopeModel::valueTreeRedirected (juce::ValueTree&)
     {
         reload();

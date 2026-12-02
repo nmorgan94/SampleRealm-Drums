@@ -3,5 +3,5 @@
 #include "../PluginProcessor.h"
 
 //==============================================================================
-/** The shared WebView editor, with Drums' own functions and events. Their page side is webui/src/plugin/pluginBackend.ts. */
+/** The editor: the shared WebView one, with Drums' own functions and events. Their page side is ui/src/plugin/pluginBackend.ts. */
 juce::AudioProcessorEditor* createDrumsWebViewEditor (AudioPluginAudioProcessor&);

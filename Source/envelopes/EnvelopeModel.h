@@ -27,11 +27,8 @@ namespace srd
             Returns false, leaving the snapshot untouched, if nothing changed or the lock is busy. */
         bool tryGetLatest (Snapshot&, juce::uint32& lastVersion) noexcept;
 
-        /** Bumped on every publish, so the UI can poll for changes. */
-        juce::uint32 getVersion() const noexcept               { return version.load(); }
-
-        /** Bumped by every change but setNode and setNodes, so the WebView editor sends the page only
-            presets and state restores. Message thread. */
+        /** Bumped by every change but setNodes, so the editor sends the page only presets, state
+            restores, undos and redos. Message thread. */
         juce::uint32 getOutsideVersion() const noexcept        { return outsideVersion; }
 
         /** Seconds until the envelope's last node. Safe from any thread. */
@@ -42,34 +39,20 @@ namespace srd
         int getNumNodes (std::size_t env) const;
         EnvelopeNode getNode (std::size_t env, int index) const;
 
-        /** Moves a node, keeping it between its neighbours and inside the value range.
-            The first node always stays at t = 0. */
-        void setNode (std::size_t env, int index, EnvelopeNode);
-
-        /** Inserts a node in time order. Returns its index, or -1 if it can't be added. */
-        int insertNode (std::size_t env, EnvelopeNode);
-
-        /** Removes a node. The first and last nodes can't be removed. */
-        bool removeNode (std::size_t env, int index);
-
-        /** Replaces the whole envelope, sorted, spaced and clamped as a loaded one is, and without
-            undo, as the WebView editor keeps its own. Fewer than two nodes are ignored. */
+        /** Replaces the whole envelope, sorted, spaced and clamped as a loaded one is. One undo step
+            with the others since beginEdit. Fewer than two nodes are ignored. */
         void setNodes (std::size_t env, std::vector<EnvelopeNode>);
+
+        /** Starts an undo step: a drag, or a single edit. */
+        void beginEdit()                                       { undoManager.beginNewTransaction(); }
+        void undo();
+        void redo();
 
         /** Converted data for evaluation, in the interpolation domain. */
         EnvelopeData getData (std::size_t env) const;
 
-        juce::UndoManager& getUndoManager() noexcept           { return undoManager; }
-
         /** Called on the message thread after an edit, but not after reload(). */
         std::function<void()> onUserEdit;
-
-        //==============================================================================
-        float toDomain (std::size_t env, float displayValue) const noexcept;
-        float toDisplay (std::size_t env, float domainValue) const noexcept;
-        float clampValue (std::size_t env, float displayValue) const noexcept;
-
-        static constexpr float minGap = EnvelopeSpec::minGap;
 
     private:
         juce::AudioProcessorValueTreeState& apvts;
@@ -82,22 +65,16 @@ namespace srd
         std::atomic<juce::uint32> version { 0 };
         juce::uint32 outsideVersion = 0;
 
-        // Set while this class changes the tree itself, so it can publish once afterwards
-        bool ignoreTreeChanges = false;
+        class ReplaceNodes;
 
         juce::ValueTree getEnvTree (std::size_t env) const;
+        std::vector<EnvelopeNode> getNodes (std::size_t env) const;
+        void replaceNodes (std::size_t env, const std::vector<EnvelopeNode>&);
         juce::ValueTree createDefaultEnv (std::size_t env) const;
         bool sanitiseEnv (juce::ValueTree, std::size_t env) const;
-        EnvelopeNode clampNode (std::size_t env, EnvelopeNode, float minTime, float maxTime) const noexcept;
         void publish();
-        void notifyEdited();
-        void handleTreeChange (const juce::ValueTree& changed);
-        bool isEnvelopeTree (const juce::ValueTree&) const;
 
-        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-        void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree&) override;
-        void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree&, int) override;
-        void valueTreeChildOrderChanged (juce::ValueTree& parent, int, int) override;
+        // A preset or a state restore
         void valueTreeRedirected (juce::ValueTree&) override;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EnvelopeModel)

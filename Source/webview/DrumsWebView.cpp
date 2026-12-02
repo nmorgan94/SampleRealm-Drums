@@ -1,12 +1,15 @@
-// The page side of these names is webui/src/plugin/pluginBackend.ts
+// The page side of these names is ui/src/plugin/pluginBackend.ts
 #include "DrumsWebView.h"
-#include "../PluginEditor.h"
 #include "../dsp/PreviewRenderer.h"
 #include "../shared/DrumInfoJson.h"
 #include <webview_editor/webview_editor.h>
 
 namespace
 {
+    // As EDITOR_WIDTH and EDITOR_HEIGHT in ui/src/Editor.tsx
+    constexpr int editorWidth = 1080;
+    constexpr int editorHeight = 610;
+
     using Args = juce::Array<juce::var>;
     using Completion = juce::WebBrowserComponent::NativeFunctionCompletion;
     using Options = juce::WebBrowserComponent::Options;
@@ -47,23 +50,26 @@ namespace
         return nodes;
     }
 
-    juce::var lastNotes (const AudioPluginAudioProcessor& processor)
+    // By instrument
+    using Notes = std::array<int, 3>;
+
+    Notes lastNotes (const AudioPluginAudioProcessor& processor)
     {
         using Instrument = Parameters::Instrument;
 
-        return juce::Array<juce::var> { processor.getLastNote (Instrument::kick),
-                                        processor.getLastNote (Instrument::snare),
-                                        processor.getLastNote (Instrument::cymbal) };
+        return { processor.getLastNote (Instrument::kick),
+                 processor.getLastNote (Instrument::snare),
+                 processor.getLastNote (Instrument::cymbal) };
     }
 
-    juce::var loopStepsVar (const Patterns::Part& steps)
+    juce::var intsVar (std::span<const int> values)
     {
-        juce::Array<juce::var> velocities;
+        juce::Array<juce::var> vars;
 
-        for (const auto velocity : steps)
-            velocities.add (velocity);
+        for (const auto value : values)
+            vars.add (value);
 
-        return velocities;
+        return vars;
     }
 
     // What one editor's page has seen, and its preview. Kept by the functions the editor holds
@@ -91,6 +97,21 @@ namespace
                     if (env >= 0 && std::cmp_less (env, model.getNumEnvelopes()))
                         model.setNodes (static_cast<std::size_t> (env), nodesFrom (args[1]));
 
+                    complete ({});
+                })
+                .withNativeFunction ("beginEnvelopeEdit", [this] (const Args&, Completion complete)
+                {
+                    processor.getEnvelopeModel().beginEdit();
+                    complete ({});
+                })
+                .withNativeFunction ("undoEnvelope", [this] (const Args&, Completion complete)
+                {
+                    processor.getEnvelopeModel().undo();
+                    complete ({});
+                })
+                .withNativeFunction ("redoEnvelope", [this] (const Args&, Completion complete)
+                {
+                    processor.getEnvelopeModel().redo();
                     complete ({});
                 })
                 .withNativeFunction ("audition", [this] (const Args& args, Completion complete)
@@ -127,10 +148,10 @@ namespace
                 })
                 .withInitialisationData ("drumInfo", juce::String (drumInfoJson()))
                 .withInitialisationData ("envelopes", juce::JSON::toString (envelopesVar (processor.getEnvelopeModel()), true))
-                .withInitialisationData ("lastNotes", juce::JSON::toString (lastSentNotes, true))
+                .withInitialisationData ("lastNotes", juce::JSON::toString (intsVar (lastSentNotes), true))
                 .withInitialisationData ("loopPattern", processor.getLoopPattern())
                 .withInitialisationData ("looping", processor.isLooping())
-                .withInitialisationData ("loopSteps", juce::JSON::toString (loopStepsVar (lastSteps), true))
+                .withInitialisationData ("loopSteps", juce::JSON::toString (intsVar (lastSteps), true))
                 .withInitialisationData ("playingStep", lastPlayingStep);
         }
 
@@ -149,7 +170,7 @@ namespace
             if (const auto notes = lastNotes (processor); notes != lastSentNotes)
             {
                 lastSentNotes = notes;
-                emit ("lastNotes", notes);
+                emit ("lastNotes", intsVar (notes));
             }
 
             if (const auto hits = processor.getHitCount(); hits != lastHitCount)
@@ -167,7 +188,7 @@ namespace
             if (const auto steps = processor.getLoopSteps(); steps != lastSteps)
             {
                 lastSteps = steps;
-                emit ("loopSteps", loopStepsVar (steps));
+                emit ("loopSteps", intsVar (steps));
             }
 
             if (const auto playing = processor.getPlayingStep(); playing != lastPlayingStep)
@@ -180,7 +201,7 @@ namespace
         AudioPluginAudioProcessor& processor;
         PreviewRenderer previewRenderer;
         juce::uint32 lastEnvelopeVersion, lastHitCount;
-        juce::var lastSentNotes;
+        Notes lastSentNotes;
         Patterns::Part lastSteps;
         int lastPlayingStep;
     };
@@ -195,9 +216,10 @@ juce::AudioProcessorEditor* createDrumsWebViewEditor (AudioPluginAudioProcessor&
                                            .parameters = processor.getAPVTS(),
                                            .presets = &processor.getPresetManager(),
                                            .meter = &processor.getOutputMeter(),
-                                           .width = AudioPluginAudioProcessorEditor::width,
-                                           .height = AudioPluginAudioProcessorEditor::height,
-                                           .background = CustomLookAndFeel::Palette::background,
+                                           .width = editorWidth,
+                                           .height = editorHeight,
+                                           // --color-background in ui/src/styles.css
+                                           .background = juce::Colour (0xff0b0908),
                                            .onTick = [page] (const WebViewEditor::EmitEvent& emit) { page->tick (emit); },
                                            .withOptions = [page] (Options options) { return page->withFunctions (std::move (options)); } });
 }
