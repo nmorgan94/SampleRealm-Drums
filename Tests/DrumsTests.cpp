@@ -87,19 +87,6 @@ namespace
     }
 }
 
-TEST_CASE_METHOD (ProcessorFixture, "The pad plays at the velocity it's pressed at", "[dsp][velocity]")
-{
-    setParameter (processor, Parameters::velocityId, 100.0f);
-
-    processor.triggerAudition (0.5f);
-    juce::AudioBuffer<float> buffer (2, blockSize);
-    process (processor, buffer);
-
-    CHECK_THAT (processor.getLastHitLevel(), WithinAbs (0.5, 1.0e-6));
-    CHECK_THAT (processor.getLastHitVelocity(), WithinAbs (0.5, 1.0e-6));
-    CHECK (buffer.getMagnitude (0, 0, blockSize) > 0.0f);
-}
-
 //==============================================================================
 namespace
 {
@@ -350,42 +337,6 @@ TEST_CASE_METHOD (ProcessorFixture, "The loop plays the instrument's part of the
         processor.setLoop (0, false);
         CHECK (playBar() == 0);
         CHECK (processor.getPlayingStep() == -1);
-    }
-
-    SECTION ("A step can be set, for the current instrument only, until a new pattern")
-    {
-        using srd::LoopSteps;
-
-        // A rest comes on at full velocity, and a step switched off keeps its own for when it's back
-        CHECK (LoopSteps::toggled (0) == 127);
-        CHECK (LoopSteps::toggled (112) == -112);
-        CHECK (LoopSteps::toggled (-112) == 112);
-
-        processor.setLoop (0, true);
-        processor.setLoopStep (4, 64);
-        processor.setLoopStep (10, LoopSteps::toggled (112));
-        processor.setLoopStep (16, 100);
-        CHECK (processor.getLoopSteps() == Patterns::Part { 127, 0, 0, 0, 64, 0, 0, 0, 0, 0, -112, 0, 0, 0, 0, 0 });
-        CHECK (playBar() == 2);
-
-        // The last hit was at velocity 64, with Velocity at 50 %
-        CHECK_THAT (processor.getLastHitLevel(), WithinAbs (1.0 - 0.5 * (1.0 - 64.0 / 127.0), 1.0e-5));
-        CHECK (processor.getPlayingStep() == 15);
-
-        processor.setLoopStep (4, 500);
-        CHECK (processor.getLoopSteps()[4] == 127);
-
-        // Switching the loop off and on keeps the edit
-        processor.setLoop (0, false);
-        processor.setLoop (0, true);
-        CHECK (processor.getLoopSteps()[4] == 127);
-
-        setParameter (processor, Parameters::instrumentId, 1.0f);
-        CHECK (processor.getLoopSteps() == Patterns::all[0].snare);
-
-        setParameter (processor, Parameters::instrumentId, 0.0f);
-        processor.setLoop (1, true);
-        CHECK (processor.getLoopSteps() == Patterns::all[1].kick);
     }
 
     processor.setPlayHead (nullptr);

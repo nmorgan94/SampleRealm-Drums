@@ -63,7 +63,7 @@ void AudioPluginAudioProcessor::updateEnvelopes() noexcept
 PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
 {
     PresetManager::Config config;
-    config.fileExtension = ".srdrum";
+    config.fileExtension = PLUGIN_PRESET_EXTENSION;
     config.userDirectory = PresetManager::getDefaultUserDirectory (JucePlugin_Manufacturer, JucePlugin_Name);
     config.author        = JucePlugin_Manufacturer;
     config.formatVersion = Parameters::versionHint;
@@ -152,6 +152,10 @@ void AudioPluginAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     setLatencySamples (synth.getLatencySamples());
     outputMeter.setNumChannels (getTotalNumOutputChannels());
     midiWithLoop.ensureSize (2048);
+
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    licence.prepare (sampleRate);
+   #endif
 }
 
 void AudioPluginAudioProcessor::releaseResources()
@@ -215,6 +219,11 @@ void AudioPluginAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // A mono layout gets the drum without the cymbal's Width
     auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
     synth.process (buffer.getWritePointer (0), right, numSamples, withLoopHits (midiMessages, numSamples));
+
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    licence.process (buffer);
+   #endif
+
     outputMeter.process (buffer);
 }
 

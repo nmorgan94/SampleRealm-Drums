@@ -13,7 +13,7 @@ import { drums, engine, info } from '../engine.ts';
 
 const presetFolder = resolve(import.meta.dirname, '../../../Assets/Presets');
 const factoryPresets = readdirSync(presetFolder)
-  .filter((file) => file.endsWith('.srdrum'))
+  .filter((file) => file.endsWith('.drums'))
   .map((file) => readFileSync(resolve(presetFolder, file), 'utf8'));
 
 // By category, then name, as PresetManager sorts them

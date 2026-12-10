@@ -102,7 +102,7 @@ On the first configure, CMake downloads JUCE, SampleRealm-Modules, pluginval and
 | Run the unit tests and pluginval | `cmake --workflow --preset test` |
 | Run all tests against a Release build | `cmake --workflow --preset test-release` |
 | Launch the Standalone app (Debug) | `cmake --build --preset run` |
-| Install the plugin for your DAW: **macOS** | Automatic on every build |
+| Install the plugin for your DAW: **macOS** | Automatic on every Debug build |
 | Install the plugin for your DAW: **Windows** | `cmake --build --preset install-windows`, from an administrator prompt |
 | Open in an IDE: **macOS** | `cmake --preset xcode`, then open `build-xcode/Drums.xcodeproj` |
 | Open in an IDE: **Windows** | Open `build-debug\Drums.sln` in Visual Studio after a Debug workflow |
@@ -121,7 +121,7 @@ SampleRealm-Modules' `web/editor/manual.ts` parses it.
 
 ## Presets
 
-Factory presets are `.srdrum` files in `Assets/Presets/`. They're embedded into the plugin at build time. The fonts and the manual in `Assets/` are imported by `ui/src/`.
+Factory presets are `.drums` files in `Assets/Presets/`. They're embedded into the plugin at build time. The fonts and the manual in `Assets/` are imported by `ui/src/`.
 
 Each preset has a `type` attribute naming its instrument (`Kick`, `Snare` or `Cymbal`), and is only listed while that instrument is showing.
 
@@ -170,7 +170,7 @@ cmake --build --preset debug --target validate   # builds, then validates
 
 Logs land in `build-debug/pluginval-logs/`. Strictness defaults to 10; use `-DPLUGINVAL_STRICTNESS=5` (range 1–10) for a faster run, or `-DENABLE_PLUGINVAL=OFF` to skip pluginval entirely.
 
-The AU test validates the installed component in `~/Library/Audio/Plug-Ins/Components`. macOS resolves Audio Units through its registry rather than by path, so this test needs `PLUGIN_COPY_AFTER_BUILD` left on.
+The AU test validates the installed component in `~/Library/Audio/Plug-Ins/Components`. macOS resolves Audio Units through its registry rather than by path, so a Release build is tested only when `PLUGIN_COPY_RELEASE=ON` is in the environment as it is configured, as CI sets on macOS.
 
 ## Unit Tests
 
@@ -208,7 +208,7 @@ The plugin's editor is `ui/src/Editor.tsx`: React, shown by the plugin in a WebV
 - AU: `build-debug/Drums_artefacts/Debug/AU/Drums.component`
 - VST3: `build-debug/Drums_artefacts/Debug/VST3/Drums.vst3`
 
-**Installed on macOS** (automatically after every build, unless `-DPLUGIN_COPY_AFTER_BUILD=OFF`):
+**Installed on macOS** (automatically after every Debug build, and a Release build with `PLUGIN_COPY_RELEASE=ON`):
 - VST3: `~/Library/Audio/Plug-Ins/VST3/Drums.vst3`
 - AU: `~/Library/Audio/Plug-Ins/Components/Drums.component`
 

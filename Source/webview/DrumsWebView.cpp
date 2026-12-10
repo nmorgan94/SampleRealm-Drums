@@ -212,14 +212,20 @@ juce::AudioProcessorEditor* createDrumsWebViewEditor (AudioPluginAudioProcessor&
 {
     const auto page = std::make_shared<Page> (processor);
 
-    return new WebViewEditor (processor, { .specs = ParameterSpecs::all,
-                                           .parameters = processor.getAPVTS(),
-                                           .presets = &processor.getPresetManager(),
-                                           .meter = &processor.getOutputMeter(),
-                                           .width = editorWidth,
-                                           .height = editorHeight,
-                                           // --color-background in ui/src/styles.css
-                                           .background = juce::Colour (0xff0b0908),
-                                           .onTick = [page] (const WebViewEditor::EmitEvent& emit) { page->tick (emit); },
-                                           .withOptions = [page] (Options options) { return page->withFunctions (std::move (options)); } });
+    WebViewEditor::Plugin plugin { .specs = ParameterSpecs::all,
+                                   .parameters = processor.getAPVTS(),
+                                   .presets = &processor.getPresetManager(),
+                                   .meter = &processor.getOutputMeter(),
+                                   .width = editorWidth,
+                                   .height = editorHeight,
+                                   // --color-background in ui/src/styles.css
+                                   .background = juce::Colour (0xff0b0908),
+                                   .onTick = [page] (const WebViewEditor::EmitEvent& emit) { page->tick (emit); },
+                                   .withOptions = [page] (Options options) { return page->withFunctions (std::move (options)); } };
+
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    processor.getLicence().addTo (plugin);
+   #endif
+
+    return new WebViewEditor (processor, plugin);
 }

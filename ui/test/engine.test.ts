@@ -342,7 +342,7 @@ interface Golden {
 
 // Assets/Presets as PresetManager applies them: unlisted parameters and envelopes take their defaults
 const readPreset = (name: string) => {
-  const xml = readFileSync(new URL(`../../Assets/Presets/${name}.srdrum`, import.meta.url), 'utf8');
+  const xml = readFileSync(new URL(`../../Assets/Presets/${name}.drums`, import.meta.url), 'utf8');
   return { values: parseState(xml).values, envelopes: parseEnvelopes(xml) };
 };
 

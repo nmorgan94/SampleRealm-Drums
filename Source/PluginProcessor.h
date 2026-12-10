@@ -9,6 +9,11 @@
 #include "envelopes/EnvelopeModel.h"
 #include <editor/editor.h>
 
+// Only with PLUGIN_LICENSING=moonbase
+#if JUCE_MODULE_AVAILABLE_moonbase
+ #include <moonbase/moonbase.h>
+#endif
+
 //==============================================================================
 class AudioPluginAudioProcessor final : public juce::AudioProcessor
 {
@@ -90,6 +95,10 @@ public:
     /** The step the loop is on, or -1 while it's off. */
     int getPlayingStep() const noexcept                 { return loop.getPlayingStep(); }
 
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    MoonbaseLicence& getLicence() { return licence; }
+   #endif
+
 private:
     // In ParameterSpecs::all's order
     using ParameterValues = std::array<const std::atomic<float>*, ParameterSpecs::all.size()>;
@@ -117,6 +126,10 @@ private:
 
     // As many channels as the output, set in prepareToPlay
     PeakMeter outputMeter { 2 };
+
+   #if JUCE_MODULE_AVAILABLE_moonbase
+    MoonbaseLicence licence;
+   #endif
 
     srd::EnvelopeModel::Snapshot envelopes;
     juce::uint32 envelopeVersion = 0;
