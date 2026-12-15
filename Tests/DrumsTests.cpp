@@ -12,14 +12,7 @@ using Catch::Matchers::WithinAbs;
 //==============================================================================
 TEST_CASE_METHOD (ProcessorFixture, "Only mono or stereo output with no input is supported", "[buses]")
 {
-    using Set = juce::AudioChannelSet;
-
-    // Each layout is { { input bus }, { output bus } }
-    CHECK (processor.isBusesLayoutSupported ({ {}, { Set::mono() } }));
-    CHECK (processor.isBusesLayoutSupported ({ {}, { Set::stereo() } }));
-
-    CHECK_FALSE (processor.isBusesLayoutSupported ({ {}, { Set::create5point1() } }));
-    CHECK_FALSE (processor.isBusesLayoutSupported ({ { Set::stereo() }, { Set::stereo() } }));
+    onlyMonoOrStereoOut (processor);
 }
 
 //==============================================================================
@@ -343,46 +336,14 @@ TEST_CASE_METHOD (ProcessorFixture, "The loop plays the instrument's part of the
 }
 
 //==============================================================================
-TEST_CASE_METHOD (ProcessorFixture, "State round trips into a new instance", "[state]")
+TEST_CASE_METHOD (ProcessorFixture, "A session reopens with its preset and every parameter as saved", "[presets][state]")
 {
-    setParameter (processor, Parameters::instrumentId, 1.0f);
-    setParameter (processor, Parameters::tuneId, 7.5f);
-    setParameter (processor, Parameters::driveTypeId, 2.0f);
-
-    juce::MemoryBlock state;
-    processor.getStateInformation (state);
-
-    AudioPluginAudioProcessor restored;
-    restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-
-    CHECK_THAT (getParameter (restored, Parameters::instrumentId), WithinAbs (1.0, 1.0e-4));
-    CHECK_THAT (getParameter (restored, Parameters::tuneId), WithinAbs (7.5, 1.0e-4));
-    CHECK_THAT (getParameter (restored, Parameters::driveTypeId), WithinAbs (2.0, 1.0e-4));
+    sessionReopensAsSaved (processor);
 }
 
 TEST_CASE_METHOD (ProcessorFixture, "Invalid state is ignored", "[state]")
 {
-    setParameter (processor, Parameters::tuneId, -3.0f);
-
-    SECTION ("Random bytes")
-    {
-        const char garbage[] = "definitely not plugin state";
-        processor.setStateInformation (garbage, static_cast<int> (sizeof (garbage)));
-    }
-
-    SECTION ("Empty data")
-    {
-        processor.setStateInformation (nullptr, 0);
-    }
-
-    SECTION ("Valid XML with the wrong root tag")
-    {
-        juce::MemoryBlock state;
-        juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("SomethingElse"), state);
-        processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    }
-
-    CHECK_THAT (getParameter (processor, Parameters::tuneId), WithinAbs (-3.0, 1.0e-4));
+    invalidStateIsIgnored (processor);
 }
 
 //==============================================================================

@@ -1,20 +1,15 @@
 // What Drums adds to the shared worklet backend: envelopes, hits, the preview and presets typed by instrument.
 // The rest is tested in SampleRealm-Modules
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { parsePreset } from '@samplerealm/modules/demo/localPresets.ts';
 import { parseState, type EnginePort } from '@samplerealm/modules/demo/workletBackend.ts';
-import { memoryStorage } from '@samplerealm/modules/testing/presets.ts';
+import { memoryStorage, presetFiles } from '@samplerealm/modules/testing/presets.ts';
 import { demoBackend, parseEnvelopes, STORAGE_KEY } from '../../src/demo/demoBackend.ts';
 import { flattenNodes } from '../../src/demo/engine.ts';
 import { drums, engine, info } from '../engine.ts';
 
-const presetFolder = resolve(import.meta.dirname, '../../../Assets/Presets');
-const factoryPresets = readdirSync(presetFolder)
-  .filter((file) => file.endsWith('.drums'))
-  .map((file) => readFileSync(resolve(presetFolder, file), 'utf8'));
+const factoryPresets = presetFiles(new URL('../../../Assets/Presets/', import.meta.url));
 
 // By category, then name, as PresetManager sorts them
 const KICKS = ['Neuro Kick', 'Rolling Kick', 'Tight Punch', 'Liquid Kick', 'Deep Sub', 'Jungle Kick'];
