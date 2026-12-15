@@ -216,6 +216,7 @@ juce::AudioProcessorEditor* createDrumsWebViewEditor (AudioPluginAudioProcessor&
                                    .parameters = processor.getAPVTS(),
                                    .presets = &processor.getPresetManager(),
                                    .meter = &processor.getOutputMeter(),
+                                   .updates = &processor.getUpdateCheck(),
                                    .width = editorWidth,
                                    .height = editorHeight,
                                    // --color-background in ui/src/styles.css

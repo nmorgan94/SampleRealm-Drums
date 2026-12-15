@@ -233,6 +233,14 @@ bool AudioPluginAudioProcessor::hasEditor() const
     return true; // (change this to false if you choose to not supply an editor)
 }
 
+updates::UpdateCheck& AudioPluginAudioProcessor::getUpdateCheck()
+{
+    if (updateCheck == nullptr)
+        updateCheck = std::make_unique<updates::UpdateCheck> (PLUGIN_UPDATE_PAGE);
+
+    return *updateCheck;
+}
+
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
     return createDrumsWebViewEditor (*this);

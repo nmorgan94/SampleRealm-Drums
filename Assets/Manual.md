@@ -79,5 +79,7 @@ over 0 dB and stays on for a moment.
 - A * after the name means the sound has changed since the preset was loaded.
 - Save overwrites the current user preset. For a factory preset it asks for a name.
 - The ... menu has Init Preset, Save As, Rename and Delete. In the plugin it also has Show Preset Folder.
+- In the plugin, Check for updates in the ... menu looks for a newer version once a day. When there is one it shows in
+  the menu: choose it to read what's new and get the installer.
 - Init Preset keeps the instrument.
 - Factory presets can't be renamed, deleted or overwritten.

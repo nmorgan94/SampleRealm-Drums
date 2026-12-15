@@ -8,6 +8,7 @@
 #include "dsp/LoopClock.h"
 #include "envelopes/EnvelopeModel.h"
 #include <editor/editor.h>
+#include <updates/updates.h>
 
 // Only with PLUGIN_LICENSING=moonbase
 #if JUCE_MODULE_AVAILABLE_moonbase
@@ -59,6 +60,9 @@ public:
     srd::EnvelopeModel& getEnvelopeModel()              { return envelopeModel; }
     PresetManager& getPresetManager()                   { return presetManager; }
     PeakMeter& getOutputMeter()                         { return outputMeter; }
+
+    // Made on first use, which reads its file: an editor's, never the host's scan
+    updates::UpdateCheck& getUpdateCheck();
 
     /** The current parameter values as the engine uses them. Safe from any thread. */
     DrumSynth::Settings getDrumSettings() const noexcept;
@@ -130,6 +134,8 @@ private:
    #if JUCE_MODULE_AVAILABLE_moonbase
     MoonbaseLicence licence;
    #endif
+
+    std::unique_ptr<updates::UpdateCheck> updateCheck;
 
     srd::EnvelopeModel::Snapshot envelopes;
     juce::uint32 envelopeVersion = 0;
