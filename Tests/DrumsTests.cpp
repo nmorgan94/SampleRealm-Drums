@@ -34,7 +34,7 @@ TEST_CASE_METHOD (ProcessorFixture, "Output stays finite for any block size, ins
         parameter->setValueNotifyingHost (isSilent ? parameter->getDefaultValue() : normalisedValue);
     }
 
-    setParameter (processor, Parameters::instrumentId, instrument);
+    setParameter (processor, ParameterSpecs::instrument.id, instrument);
 
     // About a quarter of a second, retriggering partway through
     const auto numBlocks = std::max (4, juce::roundToInt (sampleRate / 4) / numSamples);
@@ -108,13 +108,13 @@ namespace
 // The rest of Width is in ui/test/engine.test.ts
 TEST_CASE_METHOD (ProcessorFixture, "A wide cymbal stays under Clip's ceiling, and a mono output gets it without Width", "[dsp][width]")
 {
-    setParameter (processor, Parameters::instrumentId, 2.0f);
+    setParameter (processor, ParameterSpecs::instrument.id, 2.0f);
 
     SECTION ("With Clip on, each channel stays under its ceiling")
     {
-        setParameter (processor, Parameters::clipAmountId, 100.0f);
-        setParameter (processor, Parameters::outputGainId, 0.0f);
-        setParameter (processor, Parameters::cymbalWidthId, 100.0f);
+        setParameter (processor, ParameterSpecs::clipAmount.id, 100.0f);
+        setParameter (processor, ParameterSpecs::outputGain.id, 0.0f);
+        setParameter (processor, ParameterSpecs::cymbalWidth.id, 100.0f);
         processor.prepareToPlay (sampleRate, blockSize);
 
         const auto wide = hitBlock (processor);
@@ -127,7 +127,7 @@ TEST_CASE_METHOD (ProcessorFixture, "A wide cymbal stays under Clip's ceiling, a
     {
         const auto stereo = hitBlock (processor);
 
-        setParameter (processor, Parameters::cymbalWidthId, 100.0f);
+        setParameter (processor, ParameterSpecs::cymbalWidth.id, 100.0f);
         processor.prepareToPlay (sampleRate, blockSize);
 
         juce::AudioBuffer<float> mono (1, blockSize);
@@ -319,7 +319,7 @@ TEST_CASE_METHOD (ProcessorFixture, "The loop plays the instrument's part of the
         CHECK_THAT (processor.getLastHitLevel(), WithinAbs (1.0 - 0.5 * (1.0 - 112.0 / 127.0), 1.0e-5));
 
         playHead.ppq = 0.0;
-        setParameter (processor, Parameters::instrumentId, 2.0f);
+        setParameter (processor, ParameterSpecs::instrument.id, 2.0f);
         CHECK (playBar() == 8);
     }
 

@@ -104,15 +104,9 @@ public:
    #endif
 
 private:
-    // In ParameterSpecs::all's order
-    using ParameterValues = std::array<const std::atomic<float>*, ParameterSpecs::all.size()>;
-
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "Parameters",
-                                               createParameterLayout (ParameterSpecs::all, Parameters::versionHint,
-                                                                      Parameters::withValueText) };
-
-    // Raw parameter pointers, cached once so reading is lock-free on the audio thread
-    const ParameterValues parameterValues = findParameterValues (apvts);
+                                               createParameterLayout (ParameterSpecs::all, Parameters::withValueText) };
+    const ParameterValues parameterValues { apvts, ParameterSpecs::all };
 
     srd::EnvelopeModel envelopeModel { apvts, DrumEnvelopes::createSpecs() };
     PresetManager presetManager { apvts, createPresetConfig() };
@@ -141,9 +135,7 @@ private:
     juce::uint32 envelopeVersion = 0;
 
     static PresetManager::Config createPresetConfig();
-    static ParameterValues findParameterValues (juce::AudioProcessorValueTreeState&);
 
-    float valueOf (const ParameterSpecs::Spec&) const noexcept;
     void updateEnvelopes() noexcept;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioPluginAudioProcessor)

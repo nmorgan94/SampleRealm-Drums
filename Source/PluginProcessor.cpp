@@ -19,28 +19,9 @@ AudioPluginAudioProcessor::~AudioPluginAudioProcessor()
     envelopeModel.onUserEdit = nullptr;
 }
 
-AudioPluginAudioProcessor::ParameterValues AudioPluginAudioProcessor::findParameterValues (juce::AudioProcessorValueTreeState& state)
-{
-    ParameterValues values;
-
-    std::ranges::transform (ParameterSpecs::all, values.begin(), [&state] (const ParameterSpecs::Spec* spec)
-    {
-        auto* value = state.getRawParameterValue (spec->id);
-        jassert (value != nullptr);
-        return value;
-    });
-
-    return values;
-}
-
-float AudioPluginAudioProcessor::valueOf (const ParameterSpecs::Spec& spec) const noexcept
-{
-    return parameterValues[ParameterSpecs::indexOf (spec)]->load();
-}
-
 DrumSynth::Settings AudioPluginAudioProcessor::getDrumSettings() const noexcept
 {
-    return makeDrumSettings ([this] (const ParameterSpecs::Spec& spec) { return valueOf (spec); });
+    return makeDrumSettings ([this] (const ParameterSpecs::Spec& spec) { return parameterValues.valueOf (spec); });
 }
 
 DrumSynth::Envelopes AudioPluginAudioProcessor::getDrumEnvelopes() const
@@ -66,10 +47,9 @@ PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
     config.fileExtension = PLUGIN_PRESET_EXTENSION;
     config.userDirectory = PresetManager::getDefaultUserDirectory (JucePlugin_Manufacturer, JucePlugin_Name);
     config.author        = JucePlugin_Manufacturer;
-    config.formatVersion = Parameters::versionHint;
 
     // Presets are typed by instrument, and Init keeps the instrument you're on
-    config.typeParameterId = Parameters::instrumentId.getParamID();
+    config.typeParameterId = ParameterSpecs::instrument.id;
 
     // Factory presets are embedded from Assets/Presets
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
@@ -181,7 +161,7 @@ int AudioPluginAudioProcessor::getLastNote() const noexcept
 
 Parameters::Instrument AudioPluginAudioProcessor::getInstrument() const noexcept
 {
-    return Parameters::instrumentFromIndex (juce::roundToInt (valueOf (ParameterSpecs::instrument)));
+    return Parameters::instrumentFromIndex (juce::roundToInt (parameterValues.valueOf (ParameterSpecs::instrument)));
 }
 
 const juce::MidiBuffer& AudioPluginAudioProcessor::withLoopHits (const juce::MidiBuffer& midi, int numSamples) noexcept

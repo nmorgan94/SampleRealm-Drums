@@ -33,7 +33,7 @@ namespace
         }
 
         for (const auto& [name, value] : scenario["params"].getDynamicObject()->getProperties())
-            TestHelpers::setParameter (processor, { name.toString(), 1 }, value);
+            TestHelpers::setParameter (processor, name.toString(), value);
 
         processor.prepareToPlay (sampleRate, blockSize);
 
